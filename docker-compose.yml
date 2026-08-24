@@ -1,0 +1,45 @@
+version: '3.8'
+
+services:
+  redline-core:
+    build: .
+    container_name: redline-core
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      - CORE_DATA_DIR=/var/lib/redline-core
+    volumes:
+      # Mount Docker socket to manage sibling containers
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Mount exactly the same path inside the container as the host
+      - /var/lib/redline-core:/var/lib/redline-core
+    networks:
+      - core_routing_net
+
+  traefik:
+    image: traefik:v3.0
+    container_name: traefik
+    restart: unless-stopped
+    command:
+      - "--api.insecure=true"
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--entrypoints.web.address=:80"
+      - "--entrypoints.websecure.address=:443"
+      - "--certificatesresolvers.letsencrypt.acme.httpchallenge=true"
+      - "--certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=web"
+      - "--certificatesresolvers.letsencrypt.acme.storage=/etc/traefik/acme/acme.json"
+    ports:
+      - "80:80"
+      - "443:443"
+      - "8081:8080" # Traefik dashboard
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /var/lib/redline-core/config/traefik:/etc/traefik/acme
+    networks:
+      - core_routing_net
+
+networks:
+  core_routing_net:
+    name: core_routing_net
